@@ -177,7 +177,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
     <p class="note">As alterações abaixo valem só neste navegador até você gerar o <b>dados.json</b> e enviá-lo ao repositório do GitHub, substituindo o anterior. O arquivo é criptografado: sem a senha dos usuários ninguém lê custos ou parâmetros.</p>
     <h3 style="margin-top:8px">Usuários e acessos</h3>
     <p class="note">Cada pessoa entra com o próprio usuário e senha. Para bloquear alguém, remova da lista e publique o novo dados.json. Senhas ficam só no dados.json, protegidas; deixe "Nova senha" em branco para manter a atual. Administradores podem editar parâmetros e gerar o dados.json.</p>
-    <div class="scroll"><table id="tb-us"><thead><tr><th>Nome</th><th>Usuário (login)</th><th>Perfil</th><th>Nova senha</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="tb-us"><thead><tr><th>Nome</th><th>Usuário (login)</th><th>Perfil</th><th>Acréscimo no custo (%)</th><th>Nova senha</th><th></th></tr></thead><tbody></tbody></table></div>
     <div class="bar2"><button id="add-us">Adicionar usuário</button></div>
     <div class="bar2"><button class="pri" id="exportar">Gerar dados.json</button><button id="copiar">Copiar parâmetros (JSON)</button><button id="descartar">Descartar rascunho</button><button id="sair-adm">Sair do modo administrador</button><span class="st" id="st"></span></div>
     <details class="sec"><summary>Importar parâmetros (JSON)</summary><p class="note">Cole o JSON copiado da versão anterior da plataforma (botão "Copiar parâmetros").</p><textarea id="imp-json" rows="4"></textarea><div class="bar2"><button id="imp-json-ok">Importar</button></div></details>
@@ -340,11 +340,14 @@ function renderItens(){const tb=$('tb-pi').tBodies[0];
   calc()}
 function acharItem(v){const s=String(v).trim().toLowerCase();if(!s)return null;const cod=s.split(' — ')[0].trim(),z=cod.replace(/^0+/,'');return cfg.itens.find(i=>String(i.cod).toLowerCase()===cod)||(z&&cfg.itens.find(i=>String(i.cod).toLowerCase().replace(/^0+/,'')===z))||cfg.itens.find(i=>(i.cod+' — '+i.desc).toLowerCase()===s)}
 const baseIt=cod=>cfg.itens.find(i=>String(i.cod)===String(cod));
+/* acréscimo sobre o custo da base por usuário (%); sem valor definido, Kleber = 5% */
+function acrDe(u){if(!u)return 0;if(u.acrCusto!=null&&u.acrCusto!=='')return num(u.acrCusto)||0;return /kleber/i.test((u.nome||'')+' '+(u.login||''))?5:0}
+const custoUs=c=>{const v=num(c);return isFinite(v)?Math.round(v*(1+acrDe(usuario)/100)*1e4)/1e4:v};
 const novoIt=(o={})=>({k:'i'+(++seq),cod:'',desc:'',linha:cfg.linhas[0]?.nome||'',qtd:1,custo:NaN,preco:NaN,...o});
 $('tb-pi').addEventListener('input',e=>{const t=e.target,tr=t.closest('tr');if(!tr||!t.dataset.f||t.dataset.f==='item')return;const it=P.itens[+tr.dataset.r];
   it[t.dataset.f]=t.dataset.f==='linha'?t.value:num(t.value);calc()});
 $('tb-pi').addEventListener('change',e=>{const t=e.target,tr=t.closest('tr');if(!tr||t.dataset.f!=='item')return;const it=P.itens[+tr.dataset.r];const c=acharItem(t.value);
-  if(c){Object.assign(it,{cod:c.cod,desc:c.desc,linha:c.linha,custo:num(c.custo)});t.value=c.cod+' — '+c.desc;tr.querySelector('[data-f=custo]').value=n4(it.custo)}
+  if(c){Object.assign(it,{cod:c.cod,desc:c.desc,linha:c.linha,custo:custoUs(c.custo)});t.value=c.cod+' — '+c.desc;tr.querySelector('[data-f=custo]').value=n4(it.custo)}
   else{it.cod='';it.desc=t.value.trim()}calc()});
 $('tb-pi').addEventListener('click',e=>{const t=e.target;if(t.dataset.del!==undefined){P.itens.splice(+t.dataset.del,1);renderItens()}
   else if(t.dataset.min!==undefined){aplicaMin(i=>i===+t.dataset.min)}});
@@ -352,11 +355,11 @@ function aplicaMin(filtro){const D=pedido(P.uf).D.total;P.itens.forEach((it,i)=>
 $('min-vazios').onclick=()=>aplicaMin((i,it)=>!isFinite(num(it.preco)));$('min-todos').onclick=()=>aplicaMin(()=>true);
 $('add').onclick=()=>{P.itens.push(novoIt());renderItens();const r=$('tb-pi').tBodies[0].rows;r[r.length-1].querySelector('input').focus()};
 $('cola-ok').onclick=()=>{let n=0,x=[];for(const ln of $('cola').value.split(/\r?\n/)){const c=ln.split(/\t|;/).map(s=>s.trim());if(!c[0])continue;const it=acharItem(c[0]);const q=num(c[1]);
-  if(!it){x.push(c[0]);continue}P.itens.push(novoIt({cod:it.cod,desc:it.desc,linha:it.linha,custo:num(it.custo),qtd:isFinite(q)?q:1,preco:num(c[2])}));n++}
+  if(!it){x.push(c[0]);continue}P.itens.push(novoIt({cod:it.cod,desc:it.desc,linha:it.linha,custo:custoUs(it.custo),qtd:isFinite(q)?q:1,preco:num(c[2])}));n++}
   $('cola').value='';$('cola-st').textContent=n+' itens incluídos'+(x.length?' · não encontrados: '+x.slice(0,10).join(', '):'');renderItens()};
 $('f').addEventListener('input',e=>{const k=HF[e.target.id];if(!k||e.target.readOnly)return;P[k]=['prazo','taxa','com','pub','verba'].includes(e.target.id)?num(e.target.value):e.target.value;calc()});
-$('atu-custo').onclick=()=>{let n=0,f=0;for(const it of P.itens){const b=baseIt(it.cod);if(!b){if(it.cod)f++;continue}if(Math.abs(num(b.custo)-num(it.custo))>1e-9){it.custo=num(b.custo);n++}it.linha=b.linha||it.linha}renderItens();stp(n+' custos atualizados'+(f?' · '+f+' itens fora da base':''))};
-function difBase(){let n=0;for(const it of P.itens){const b=baseIt(it.cod);if(b&&Math.abs(num(b.custo)-num(it.custo))>1e-9)n++}return n}
+$('atu-custo').onclick=()=>{let n=0,f=0;for(const it of P.itens){const b=baseIt(it.cod);if(!b){if(it.cod)f++;continue}if(Math.abs(custoUs(b.custo)-num(it.custo))>1e-9){it.custo=custoUs(b.custo);n++}it.linha=b.linha||it.linha}renderItens();stp(n+' custos atualizados'+(f?' · '+f+' itens fora da base':''))};
+function difBase(){let n=0;for(const it of P.itens){const b=baseIt(it.cod);if(b&&Math.abs(custoUs(b.custo)-num(it.custo))>1e-9)n++}return n}
 $('nova').onclick=()=>{P=novaProp();popHead();renderItens();stp('')};
 function copiar(txt,msg){navigator.clipboard.writeText(txt).then(()=>stp(msg),()=>stp('Não foi possível copiar.'))}
 const tsv=v=>isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false}):'';
@@ -565,11 +568,12 @@ const acessoDe=login=>ehV2()&&(PKG.acessos||[]).find(a=>a.login===login);
 function popUs(){const L=cfg.usuarios||[];$('tb-us').tBodies[0].innerHTML=L.map((u,i)=>{const tem=K&&acessoDe(u.login);
   return `<tr><td><input data-us="${i}" data-k="nome" value="${esc(u.nome)}" aria-label="Nome"></td><td><input data-us="${i}" data-k="login" value="${esc(u.login)}" autocapitalize="none" aria-label="Login"></td>
   <td><select data-us="${i}" data-k="admin" aria-label="Perfil"><option value="0"${u.admin?'':' selected'}>Usuário</option><option value="1"${u.admin?' selected':''}>Administrador</option></select></td>
+  <td><input data-us="${i}" data-k="acr" inputmode="decimal" style="width:80px" value="${acrDe(u)?String(acrDe(u)).replace('.',','):''}" placeholder="0" aria-label="Acréscimo no custo (%)"></td>
   <td><input type="password" data-us="${i}" data-k="senha" autocomplete="new-password" value="${esc(novasSenhas[u.id]||'')}" placeholder="${tem?'Manter atual':'Obrigatória'}" aria-label="Nova senha"></td>
-  <td><button data-usdel="${i}">Remover</button></td></tr>`}).join('')||'<tr><td colspan="5">Nenhum usuário.</td></tr>'}
+  <td><button data-usdel="${i}">Remover</button></td></tr>`}).join('')||'<tr><td colspan="6">Nenhum usuário.</td></tr>'}
 $('tb-us').addEventListener('change',e=>{const t=e.target,i=t.dataset.us;if(i===undefined)return;const u=cfg.usuarios[+i];
   if(t.dataset.k==='senha'){if(t.value)novasSenhas[u.id]=t.value;else delete novasSenhas[u.id];return}
-  if(t.dataset.k==='admin')u.admin=t.value==='1';else if(t.dataset.k==='login'){u.login=normLogin(t.value);t.value=u.login}else u.nome=t.value.trim();sujo()});
+  if(t.dataset.k==='acr'){const v=t.value.trim();u.acrCusto=v===''?0:(num(v)||0);sujo();return}if(t.dataset.k==='admin')u.admin=t.value==='1';else if(t.dataset.k==='login'){u.login=normLogin(t.value);t.value=u.login}else u.nome=t.value.trim();sujo()});
 $('tb-us').addEventListener('click',e=>{const d=e.target.dataset.usdel;if(d===undefined)return;const u=cfg.usuarios[+d];if(usuario&&u.login===usuario.login){st('Você não pode remover o próprio acesso.');return}
   delete novasSenhas[u.id];cfg.usuarios.splice(+d,1);popUs();sujo()});
 $('add-us').onclick=()=>{cfg.usuarios.push({id:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),nome:'',login:'',admin:false});popUs();sujo();const r=$('tb-us').tBodies[0].rows;r[r.length-1].querySelector('input').focus()};
