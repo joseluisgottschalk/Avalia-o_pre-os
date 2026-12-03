@@ -329,7 +329,7 @@ function popHead(){popAno();$('uf').innerHTML=Object.keys(UFS).map(u=>`<option>$
   for(const id in HF){const v=P[HF[id]];$(id).value=['prazo','taxa','com','pub','verba'].includes(id)?f2(num(v)):(v||(id==='verbaT'?'p':''))}if(!$('uf').value)$('uf').value=cfg.origem}
 function popDl(){$('dl-itens').innerHTML=cfg.itens.map(i=>`<option value="${esc(i.cod+' — '+i.desc)}"></option>`).join('')}
 function linOpts(sel){return cfg.linhas.map(l=>`<option${l.nome===sel?' selected':''}>${esc(l.nome)}</option>`).join('')+(sel&&!cfg.linhas.some(l=>l.nome===sel)?`<option selected>${esc(sel)}</option>`:'')}
-function renderItens(){const tb=$('tb-pi').tBodies[0];
+function renderItens(){ajustaAcr();const tb=$('tb-pi').tBodies[0];
   tb.innerHTML=P.itens.map((it,i)=>{const k=it.k;return `<tr data-r="${i}"><td><input data-f="item" list="dl-itens" value="${esc(it.cod?it.cod+' — '+it.desc:it.desc)}" placeholder="Código ou descrição" aria-label="Item"></td>
   <td class="n"><input class="num" data-f="qtd" inputmode="decimal" value="${f2(num(it.qtd))}" aria-label="Quantidade"></td>
   <td class="n"><input class="num" data-f="custo" inputmode="decimal" value="${n4(num(it.custo))}" aria-label="Custo unitário"${dono?'':' readonly'}></td>
@@ -343,11 +343,13 @@ const baseIt=cod=>cfg.itens.find(i=>String(i.cod)===String(cod));
 /* acréscimo sobre o custo da base por usuário (%); sem valor definido, Kleber = 5% */
 function acrDe(u){if(!u)return 0;if(u.acrCusto!=null&&u.acrCusto!=='')return num(u.acrCusto)||0;return /kleber/i.test((u.nome||'')+' '+(u.login||''))?5:0}
 const custoUs=c=>{const v=num(c);return isFinite(v)?Math.round(v*(1+acrDe(usuario)/100)*1e4)/1e4:v};
+/* itens vindos de rascunho/proposta salva com outro acréscimo: se o custo ainda é o da base, reaplica o acréscimo do usuário atual */
+function ajustaAcr(){const a=acrDe(usuario);for(const it of P.itens){const ia=num(it.acr)||0;if(ia===a)continue;const b=it.cod&&baseIt(it.cod);if(b){const ant=Math.round(num(b.custo)*(1+ia/100)*1e4)/1e4;if(Math.abs(num(it.custo)-ant)<1e-6)it.custo=custoUs(b.custo)}it.acr=a}}
 const novoIt=(o={})=>({k:'i'+(++seq),cod:'',desc:'',linha:cfg.linhas[0]?.nome||'',qtd:1,custo:NaN,preco:NaN,...o});
 $('tb-pi').addEventListener('input',e=>{const t=e.target,tr=t.closest('tr');if(!tr||!t.dataset.f||t.dataset.f==='item')return;const it=P.itens[+tr.dataset.r];
   it[t.dataset.f]=t.dataset.f==='linha'?t.value:num(t.value);calc()});
 $('tb-pi').addEventListener('change',e=>{const t=e.target,tr=t.closest('tr');if(!tr||t.dataset.f!=='item')return;const it=P.itens[+tr.dataset.r];const c=acharItem(t.value);
-  if(c){Object.assign(it,{cod:c.cod,desc:c.desc,linha:c.linha,custo:custoUs(c.custo)});t.value=c.cod+' — '+c.desc;tr.querySelector('[data-f=custo]').value=n4(it.custo)}
+  if(c){Object.assign(it,{cod:c.cod,desc:c.desc,linha:c.linha,custo:custoUs(c.custo),acr:acrDe(usuario)});t.value=c.cod+' — '+c.desc;tr.querySelector('[data-f=custo]').value=n4(it.custo)}
   else{it.cod='';it.desc=t.value.trim()}calc()});
 $('tb-pi').addEventListener('click',e=>{const t=e.target;if(t.dataset.del!==undefined){P.itens.splice(+t.dataset.del,1);renderItens()}
   else if(t.dataset.min!==undefined){aplicaMin(i=>i===+t.dataset.min)}});
@@ -355,10 +357,10 @@ function aplicaMin(filtro){const D=pedido(P.uf).D.total;P.itens.forEach((it,i)=>
 $('min-vazios').onclick=()=>aplicaMin((i,it)=>!isFinite(num(it.preco)));$('min-todos').onclick=()=>aplicaMin(()=>true);
 $('add').onclick=()=>{P.itens.push(novoIt());renderItens();const r=$('tb-pi').tBodies[0].rows;r[r.length-1].querySelector('input').focus()};
 $('cola-ok').onclick=()=>{let n=0,x=[];for(const ln of $('cola').value.split(/\r?\n/)){const c=ln.split(/\t|;/).map(s=>s.trim());if(!c[0])continue;const it=acharItem(c[0]);const q=num(c[1]);
-  if(!it){x.push(c[0]);continue}P.itens.push(novoIt({cod:it.cod,desc:it.desc,linha:it.linha,custo:custoUs(it.custo),qtd:isFinite(q)?q:1,preco:num(c[2])}));n++}
+  if(!it){x.push(c[0]);continue}P.itens.push(novoIt({cod:it.cod,desc:it.desc,linha:it.linha,custo:custoUs(it.custo),acr:acrDe(usuario),qtd:isFinite(q)?q:1,preco:num(c[2])}));n++}
   $('cola').value='';$('cola-st').textContent=n+' itens incluídos'+(x.length?' · não encontrados: '+x.slice(0,10).join(', '):'');renderItens()};
 $('f').addEventListener('input',e=>{const k=HF[e.target.id];if(!k||e.target.readOnly)return;P[k]=['prazo','taxa','com','pub','verba'].includes(e.target.id)?num(e.target.value):e.target.value;calc()});
-$('atu-custo').onclick=()=>{let n=0,f=0;for(const it of P.itens){const b=baseIt(it.cod);if(!b){if(it.cod)f++;continue}if(Math.abs(custoUs(b.custo)-num(it.custo))>1e-9){it.custo=custoUs(b.custo);n++}it.linha=b.linha||it.linha}renderItens();stp(n+' custos atualizados'+(f?' · '+f+' itens fora da base':''))};
+$('atu-custo').onclick=()=>{let n=0,f=0;for(const it of P.itens){const b=baseIt(it.cod);if(!b){if(it.cod)f++;continue}if(Math.abs(custoUs(b.custo)-num(it.custo))>1e-9){it.custo=custoUs(b.custo);n++}it.acr=acrDe(usuario);it.linha=b.linha||it.linha}renderItens();stp(n+' custos atualizados'+(f?' · '+f+' itens fora da base':''))};
 function difBase(){let n=0;for(const it of P.itens){const b=baseIt(it.cod);if(b&&Math.abs(custoUs(b.custo)-num(it.custo))>1e-9)n++}return n}
 $('nova').onclick=()=>{P=novaProp();popHead();renderItens();stp('')};
 function copiar(txt,msg){navigator.clipboard.writeText(txt).then(()=>stp(msg),()=>stp('Não foi possível copiar.'))}
