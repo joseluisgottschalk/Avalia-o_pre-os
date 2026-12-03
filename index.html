@@ -539,7 +539,8 @@ function lockShow(modo,msg){lkModo=modo;$('lock').hidden=false;$('lk-err').textC
   $('lk-t').textContent=modo==='adm'?'Modo administrador':'Acesso à plataforma';$('lk-d').textContent=modo==='adm'?'Informe a senha do administrador.':(PKG&&!ehV2()?'Este dados.json ainda usa senha única (sem usuários). Informe a senha única.':'Informe seu usuário e senha.');
   $('lk-ul').hidden=modo==='adm'||(PKG&&!ehV2());$('lk-lem').parentElement.hidden=modo==='adm';$('lk-cancel').hidden=modo!=='adm';$('lk-alt').hidden=!(modo==='user'&&!PKG);
   setTimeout(()=>($('lk-ul').hidden?$('lk-pw'):$('lk-us')).focus(),50)}
-async function abrir(login,pw,lembrar){const{c,raw,u}=await decifrarPacote(login,pw);K=raw;usuario=u;if(!ehV2())senhaV1=pw;publicado=c;aplicar(c,c.itens);
+function quemPortal(){if(!document.documentElement.classList.contains('portal')||!usuario)return;let d=$('pt-quem');if(!d){d=document.createElement('div');d.id='pt-quem';d.style.cssText='font-size:12px;color:#6b665e;padding:6px 0 0';const t=document.querySelector('.top');if(t)t.prepend(d);else document.body.prepend(d)}d.textContent='Conectado como '+(usuario.nome||usuario.login)+' ('+usuario.login+')'}
+async function abrir(login,pw,lembrar){const{c,raw,u}=await decifrarPacote(login,pw);K=raw;usuario=u;quemPortal();if(!ehV2())senhaV1=pw;publicado=c;aplicar(c,c.itens);
   cfg.adminHash=c.adminHash||'';cfg.usuarios=Array.isArray(c.usuarios)?c.usuarios:[];
   if(lembrar)try{localStorage.setItem('custeio-login',JSON.stringify({l:login,p:pw}))}catch(e){}
   $('lock').hidden=true;$('pub-info').textContent=(u.nome?u.nome+' · ':'')+'dados publicados em '+new Date(PKG.gerado).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
@@ -597,7 +598,7 @@ $('exportar').onclick=async()=>{for(const inp of document.querySelectorAll('#tb-
 (async()=>{$('lk-logo').src=$('logo').src;$('lock').hidden=false;
   if(!window.crypto||!crypto.subtle){lockShow('user','Este navegador não permite abrir dados protegidos. Use Chrome ou Edge atualizados, pela página https.');return}
   await carregarDados();
-  {let pc=null;try{pc=JSON.parse(sessionStorage.getItem('portalDS_cred')||'null')}catch(e){}if(PKG&&pc){try{await abrir(pc.l,pc.p,false);return}catch(e){}}} /*PORTAL-DS: entra com o mesmo usuário/senha do portal*/
+  {let pc=null;try{pc=JSON.parse(sessionStorage.getItem('portalDS_cred')||'null')}catch(e){}if(PKG&&pc){try{await abrir(pc.l,pc.p,false);return}catch(e){}}/*PORTAL-DS: dentro do portal nunca usa o login lembrado de OUTRA pessoa neste computador*/const PL=window.PORTAL&&PORTAL.login;if(PL){let sv=null;try{sv=JSON.parse(localStorage.getItem('custeio-login')||'null')}catch(e){}if(PKG&&sv&&normLogin(sv.l)===PL){try{await abrir(sv.l,sv.p,false);return}catch(e){}}lockShow('user',PKG?'Entre com a sua senha da Avaliação de preços.':motivo);try{$('lk-us').value=PL}catch(e){}return}}
   let sv=null;try{sv=JSON.parse(localStorage.getItem('custeio-login')||'null');if(!sv){const p=localStorage.getItem('custeio-senha');if(p)sv={l:'',p}}}catch(e){}
   if(PKG&&sv){try{await abrir(sv.l,sv.p,false);return}catch(e){}}
   lockShow('user',PKG?'':motivo)})();
